@@ -1,0 +1,138 @@
+// SafeWatch — Prisma Schema
+// PostgreSQL 16 + PostGIS extension
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [postgis, pgcrypto]
+}
+
+// ─── USERS ─────────────────────────────────────────────────────────
+
+model User {
+  id                    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email                 String    @unique
+  phone                 String?
+  passwordHash          String    @map("password_hash")
+  fullName              String    @map("full_name")
+  planId                String    @default("free") @map("plan_id")
+  stripeCustomerId      String?   @unique @map("stripe_customer_id")
+  stripeSubscriptionId  String?   @map("stripe_subscription_id")
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  // Relations
+  incidents      Incident[]
+  escortRequests EscortRequest[]
+  escortUsage    EscortUsage[]
+  plan           Plan            @relation(fields: [planId], references: [id])
+
+  @@map("users")
+}
+
+// ─── OFFICERS ──────────────────────────────────────────────────────
+
+model Officer {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  badgeNumber     String    @unique @map("badge_number")
+  fullName        String    @map("full_name")
+  email           String    @unique
+  passwordHash    String    @map("password_hash")
+  isOnline        Boolean   @default(false) @map("is_online")
+  // currentLocation stored as PostGIS GEOGRAPHY(POINT, 4326) — managed via raw SQL
+  currentLocationLat Float?  @map("current_location_lat")
+  currentLocationLng Float?  @map("current_location_lng")
+  lastSeen        DateTime? @map("last_seen") @db.Timestamptz
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  // Relations
+  assignedIncidents Incident[]
+  escortRequests    EscortRequest[]
+
+  @@map("officers")
+}
+
+// ─── INCIDENTS ─────────────────────────────────────────────────────
+
+model Incident {
+  id                String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId            String          @map("user_id") @db.Uuid
+  level             Int             @db.SmallInt // 1 = Green, 2 = Yellow, 3 = Red
+  status            String          @default("active") // active | assigned | resolved | cancelled
+  // location stored as PostGIS GEOGRAPHY(POINT, 4326) — managed via raw SQL
+  locationLat       Float           @map("location_lat")
+  locationLng       Float           @map("location_lng")
+  address           String?
+  mediaUrl          String?         @map("media_url")
+  notes             String?
+  weight            Float           @default(1.0) // For heatmap KDE
+  assignedOfficerId String?         @map("assigned_officer_id") @db.Uuid
+  resolvedAt        DateTime?       @map("resolved_at") @db.Timestamptz
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz
+
+  // Relations
+  user              User            @relation(fields: [userId], references: [id])
+  assignedOfficer   Officer?        @relation(fields: [assignedOfficerId], references: [id])
+
+  @@index([createdAt(sort: Desc)])
+  @@index([status])
+  @@map("incidents")
+}
+
+// ─── ESCORT REQUESTS ───────────────────────────────────────────────
+
+model EscortRequest {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  officerId     String?   @map("officer_id") @db.Uuid
+  status        String    @default("pending") // pending | accepted | completed | cancelled
+  // origin/destination stored as PostGIS GEOGRAPHY(POINT, 4326) — managed via raw SQL
+  originLat     Float     @map("origin_lat")
+  originLng     Float     @map("origin_lng")
+  destinationLat Float?   @map("destination_lat")
+  destinationLng Float?   @map("destination_lng")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  completedAt   DateTime? @map("completed_at") @db.Timestamptz
+
+  // Relations
+  user          User      @relation(fields: [userId], references: [id])
+  officer       Officer?  @relation(fields: [officerId], references: [id])
+
+  @@map("escort_requests")
+}
+
+// ─── ESCORT USAGE (Quota Enforcement) ──────────────────────────────
+
+model EscortUsage {
+  userId    String @map("user_id") @db.Uuid
+  monthYear String @map("month_year") // e.g. "2025-01"
+  count     Int    @default(0)
+
+  // Relations
+  user      User   @relation(fields: [userId], references: [id])
+
+  @@id([userId, monthYear])
+  @@map("escort_usage")
+}
+
+// ─── BILLING PLANS ─────────────────────────────────────────────────
+
+model Plan {
+  id                    String  @id // free | standard | pro | enterprise
+  name                  String
+  priceMonthly          Int?    @map("price_monthly") // cents
+  priceYearly           Int?    @map("price_yearly")  // cents
+  escortQuota           Int?    @map("escort_quota")   // NULL = unlimited
+  stripePriceIdMonthly  String? @map("stripe_price_id_monthly")
+  stripePriceIdYearly   String? @map("stripe_price_id_yearly")
+
+  // Relations
+  users                 User[]
+
+  @@map("plans")
+}

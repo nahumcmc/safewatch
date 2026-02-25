@@ -1,0 +1,124 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '*.md'
+      - 'docs/**'
+
+env:
+  AWS_REGION: us-east-1
+  ECR_REGISTRY: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.us-east-1.amazonaws.com
+  EKS_CLUSTER: safewatch-production
+
+jobs:
+  # ── Build & Push Docker Images ───────────────────────────────
+  build-api:
+    name: Build API Image
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - uses: aws-actions/amazon-ecr-login@v2
+
+      - uses: docker/build-push-action@v5
+        with:
+          context: ./packages/backend
+          file: ./packages/backend/Dockerfile
+          push: true
+          tags: |
+            ${{ env.ECR_REGISTRY }}/safewatch-api:${{ github.sha }}
+            ${{ env.ECR_REGISTRY }}/safewatch-api:latest
+
+  build-ws:
+    name: Build WS Gateway Image
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - uses: aws-actions/amazon-ecr-login@v2
+
+      - uses: docker/build-push-action@v5
+        with:
+          context: ./packages/backend
+          file: ./packages/backend/Dockerfile.ws
+          push: true
+          tags: |
+            ${{ env.ECR_REGISTRY }}/safewatch-ws:${{ github.sha }}
+            ${{ env.ECR_REGISTRY }}/safewatch-ws:latest
+
+  build-dashboard:
+    name: Build Dashboard Image
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - uses: aws-actions/amazon-ecr-login@v2
+
+      - uses: docker/build-push-action@v5
+        with:
+          context: ./packages/dashboard
+          file: ./packages/dashboard/Dockerfile
+          push: true
+          tags: |
+            ${{ env.ECR_REGISTRY }}/safewatch-dashboard:${{ github.sha }}
+            ${{ env.ECR_REGISTRY }}/safewatch-dashboard:latest
+
+  # ── Deploy to EKS ────────────────────────────────────────────
+  deploy:
+    name: Deploy to EKS
+    needs: [build-api, build-ws, build-dashboard]
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Update kubeconfig
+        run: aws eks update-kubeconfig --name ${{ env.EKS_CLUSTER }} --region ${{ env.AWS_REGION }}
+
+      - name: Deploy API
+        run: |
+          kubectl set image deployment/safewatch-api api=${{ env.ECR_REGISTRY }}/safewatch-api:${{ github.sha }} -n safewatch
+          kubectl rollout status deployment/safewatch-api -n safewatch --timeout=300s
+
+      - name: Deploy WS Gateway
+        run: |
+          kubectl set image deployment/safewatch-ws ws-gateway=${{ env.ECR_REGISTRY }}/safewatch-ws:${{ github.sha }} -n safewatch
+          kubectl rollout status deployment/safewatch-ws -n safewatch --timeout=300s
+
+      - name: Deploy Dashboard
+        run: |
+          kubectl set image deployment/safewatch-dashboard dashboard=${{ env.ECR_REGISTRY }}/safewatch-dashboard:${{ github.sha }} -n safewatch
+          kubectl rollout status deployment/safewatch-dashboard -n safewatch --timeout=300s

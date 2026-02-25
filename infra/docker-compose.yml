@@ -1,0 +1,88 @@
+version: '3.9'
+
+# ══════════════════════════════════════════════════════════════
+# SafeWatch — Local Development Infrastructure
+# ══════════════════════════════════════════════════════════════
+# Usage:
+#   pnpm docker:up        → Start all services
+#   pnpm docker:down      → Stop all services
+#   pnpm docker:logs      → View logs
+# ══════════════════════════════════════════════════════════════
+
+services:
+  # ── PostgreSQL 16 + PostGIS ────────────────────────────────
+  postgres:
+    image: postgis/postgis:16-3.4
+    container_name: safewatch-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: safewatch
+      POSTGRES_USER: safewatch
+      POSTGRES_PASSWORD: safewatch_dev_password
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-scripts/01-extensions.sql:/docker-entrypoint-initdb.d/01-extensions.sql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U safewatch -d safewatch']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ── Redis Stack (Redis 7 + RedisJSON + RediSearch) ─────────
+  redis:
+    image: redis/redis-stack:7.2.0-v10
+    container_name: safewatch-redis
+    restart: unless-stopped
+    ports:
+      - '6379:6379'
+      - '8001:8001'  # RedisInsight UI
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ── MinIO (S3-compatible object storage) ───────────────────
+  minio:
+    image: minio/minio:latest
+    container_name: safewatch-minio
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports:
+      - '9000:9000'
+      - '9001:9001'  # MinIO Console
+    volumes:
+      - minio_data:/data
+    command: server /data --console-address ":9001"
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:9000/minio/health/live']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Mailpit (local email testing) ──────────────────────────
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: safewatch-mailpit
+    restart: unless-stopped
+    ports:
+      - '1025:1025'  # SMTP
+      - '8025:8025'  # Web UI
+    environment:
+      MP_MAX_MESSAGES: 5000
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+  minio_data:
+    driver: local

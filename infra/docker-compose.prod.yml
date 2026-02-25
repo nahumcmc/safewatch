@@ -1,0 +1,87 @@
+version: '3.9'
+
+# ══════════════════════════════════════════════════════════════
+# SafeWatch — Production Docker Compose (reference only)
+# In production, use Kubernetes + Helm charts instead.
+# ══════════════════════════════════════════════════════════════
+
+services:
+  api:
+    build:
+      context: ../packages/backend
+      dockerfile: Dockerfile
+      target: production
+    container_name: safewatch-api
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_URL: ${REDIS_URL}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET}
+      AWS_S3_BUCKET: ${AWS_S3_BUCKET}
+      AWS_REGION: ${AWS_REGION}
+    ports:
+      - '3000:3000'
+    depends_on:
+      - postgres
+      - redis
+
+  ws-gateway:
+    build:
+      context: ../packages/backend
+      dockerfile: Dockerfile.ws
+      target: production
+    container_name: safewatch-ws
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      WS_PORT: 3001
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_URL: ${REDIS_URL}
+      JWT_SECRET: ${JWT_SECRET}
+    ports:
+      - '3001:3001'
+    depends_on:
+      - postgres
+      - redis
+
+  dashboard:
+    build:
+      context: ../packages/dashboard
+      dockerfile: Dockerfile
+    container_name: safewatch-dashboard
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_API_URL: ${API_URL}
+      NEXT_PUBLIC_WS_URL: ${WS_URL}
+    ports:
+      - '5173:3000'
+
+  postgres:
+    image: postgis/postgis:16-3.4
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER}']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis/redis-stack:7.2.0-v10
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+
+volumes:
+  postgres_data:
+  redis_data:

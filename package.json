@@ -1,0 +1,28 @@
+{
+  "name": "safewatch",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SafeWatch — Personal Security Platform Monorepo",
+  "scripts": {
+    "dev:api": "nx serve api",
+    "dev:ws": "nx serve ws-gateway",
+    "dev:dashboard": "nx dev dashboard",
+    "dev:mobile": "nx start mobile",
+    "build:api": "nx build api",
+    "build:ws": "nx build ws-gateway",
+    "build:dashboard": "nx build dashboard",
+    "lint": "nx run-many --target=lint --all",
+    "test": "nx run-many --target=test --all",
+    "test:e2e": "nx run-many --target=test:e2e --all",
+    "prisma:migrate": "npx prisma migrate dev --schema=packages/backend/prisma/schema.prisma",
+    "prisma:generate": "npx prisma generate --schema=packages/backend/prisma/schema.prisma",
+    "prisma:seed": "npx ts-node packages/backend/prisma/seed.ts",
+    "docker:up": "docker-compose -f packages/backend/docker-compose.yml up -d",
+    "docker:down": "docker-compose -f packages/backend/docker-compose.yml down"
+  },
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "packageManager": "pnpm@9.12.0"
+}

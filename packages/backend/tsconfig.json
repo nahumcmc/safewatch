@@ -1,0 +1,31 @@
+{
+  "compilerOptions": {
+    "module": "commonjs",
+    "declaration": true,
+    "removeComments": true,
+    "emitDecoratorMetadata": true,
+    "experimentalDecorators": true,
+    "allowSyntheticDefaultImports": true,
+    "target": "ES2022",
+    "sourceMap": true,
+    "outDir": "./dist",
+    "baseUrl": "./",
+    "incremental": true,
+    "skipLibCheck": true,
+    "strictNullChecks": true,
+    "noImplicitAny": true,
+    "strictBindCallApply": true,
+    "forceConsistentCasingInFileNames": true,
+    "noFallthroughCasesInSwitch": true,
+    "paths": {
+      "@safewatch/shared-types": ["libs/shared-types/src"],
+      "@safewatch/shared-types/*": ["libs/shared-types/src/*"],
+      "@safewatch/database": ["libs/database/src"],
+      "@safewatch/database/*": ["libs/database/src/*"],
+      "@safewatch/geo-utils": ["libs/geo-utils/src"],
+      "@safewatch/geo-utils/*": ["libs/geo-utils/src/*"],
+      "@safewatch/notifications": ["libs/notifications/src"],
+      "@safewatch/notifications/*": ["libs/notifications/src/*"]
+    }
+  }
+}

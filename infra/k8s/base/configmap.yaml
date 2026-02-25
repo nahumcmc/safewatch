@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: safewatch-config
+  namespace: safewatch
+data:
+  aws-region: "us-east-1"
+  s3-bucket: "safewatch-media-production"
+  api-url: "https://api.safewatch.io"
+  ws-url: "wss://ws.safewatch.io"
+  officer-radius-km: "5"
+  position-update-interval-ms: "3000"
+  heatmap-cache-ttl-s: "300"
